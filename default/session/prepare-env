@@ -75,7 +75,7 @@ done < <(
   ' _ "${env_files[@]}"
 )
 
-declare -a to_set=() to_unset=()
+declare -a to_set=() to_unset=() imported_names=()
 for var in "${!after[@]}"; do
   case $var in
     PWD | OLDPWD | SHLVL | _ | TERM | SHELL | OMARCHY_SESSION_LOGGED) continue ;;
@@ -83,16 +83,25 @@ for var in "${!after[@]}"; do
   esac
   if [[ ! -v before[$var] || ${before[$var]} != "${after[$var]}" ]]; then
     to_set+=("$var=${after[$var]}")
+    imported_names+=("$var")
   fi
 done
 
 for var in XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XDG_BACKEND UWSM_WAIT_VARNAMES; do
-  [[ -v after[$var] ]] && to_set+=("$var=${after[$var]}")
+  if [[ -v after[$var] ]]; then
+    to_set+=("$var=${after[$var]}")
+    imported_names+=("$var")
+  fi
 done
 
 for var in "${!before[@]}"; do
   [[ -v after[$var] ]] || to_unset+=("$var")
 done
+if [[ -n ${XDG_RUNTIME_DIR:-} && -r $XDG_RUNTIME_DIR/uwsm/env_imported ]]; then
+  while IFS= read -r prev_var; do
+    [[ -n $prev_var && ! -v after[$prev_var] ]] && to_unset+=("$prev_var")
+  done <"$XDG_RUNTIME_DIR/uwsm/env_imported"
+fi
 [[ -v after[AQ_SPLASH_ADOPT] ]] || to_unset+=(AQ_SPLASH_ADOPT)
 
 if (( ${#to_set[@]} > 0 )); then
@@ -104,5 +113,10 @@ fi
 
 if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
   mkdir -p "$XDG_RUNTIME_DIR/uwsm"
+  if (( ${#imported_names[@]} > 0 )); then
+    printf '%s\n' "${imported_names[@]}" >"$XDG_RUNTIME_DIR/uwsm/env_imported"
+  else
+    rm -f "$XDG_RUNTIME_DIR/uwsm/env_imported"
+  fi
   touch "$XDG_RUNTIME_DIR/uwsm/env_prepared"
 fi

@@ -332,6 +332,18 @@ grep -Fq "unset-environment" "$prep_sc_log" && grep -Fq "PREEXISTING_VAR" "$prep
   fail "prepare-env propagates unset variables to systemd" "$(<"$prep_sc_log")"
 [[ -e $prep_rt/uwsm/env_prepared ]] ||
   fail "prepare-env marks runtime env_prepared"
+[[ -e $prep_rt/uwsm/env_imported ]] ||
+  fail "prepare-env records imported variable names for logout cleanup"
+
+# Logout cleanup unsets user-imported variables as well as Wayland session vars.
+: >"$prep_sc_log"
+PATH="$prep_bin:$PATH" PREP_SC_LOG="$prep_sc_log" XDG_RUNTIME_DIR="$prep_rt" \
+  "$ROOT/default/session/cleanup-env"
+grep -Fq "unset-environment" "$prep_sc_log" && grep -Fq "USER_VAR" "$prep_sc_log" && grep -Fq "WAYLAND_DISPLAY" "$prep_sc_log" ||
+  fail "cleanup-env unsets user-imported and Wayland session variables" "$(<"$prep_sc_log")"
+[[ ! -e $prep_rt/uwsm/env_prepared && ! -e $prep_rt/uwsm/env_imported ]] ||
+  fail "cleanup-env removes runtime marker files"
+
 rm -f "$prep_rt/uwsm/env_prepared"
 cat >"$prep_bin/systemctl" <<'SH'
 #!/bin/bash
